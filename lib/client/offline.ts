@@ -4,11 +4,17 @@ const tellWorker = (urls: string[]): void => {
   void navigator.serviceWorker?.ready.then(({ active }) => active?.postMessage(urls));
 };
 
-/** The first visit loads its files before the worker exists, so it has to be told which ones to keep. */
+/** The worker has to be told about everything that was loaded, or asked for, before it took charge: the page and its files. */
 export function workOffline(): void {
   if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('/sw.js').then(
-    () => tellWorker(['/', ...performance.getEntriesByType('resource').map((r) => r.name).filter((url) => url.startsWith(`${location.origin}/_next/static/`))]),
+    () => {
+      tellWorker([...new Set(['/', location.pathname])]);
+      new PerformanceObserver((list) => {
+        const files = list.getEntries().map((entry) => entry.name).filter((url) => url.startsWith(`${location.origin}/_next/static/`));
+        if (files.length) tellWorker(files);
+      }).observe({ type: 'resource', buffered: true });
+    },
     () => {}, // private windows and plain http: the app then simply needs a connection to open
   );
 }
