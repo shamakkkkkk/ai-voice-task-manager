@@ -2,6 +2,7 @@
 // browser runs them, through the same planner as every other command, so the list reacts the moment the model decides.
 import type { Action, Draft } from '../types.ts';
 import { isValidDate, isValidTime } from '../dates.ts';
+import { LIMITS } from '../limits.ts';
 import type { Summary } from '../tasks/plan.ts';
 import { cleanRule } from '../tasks/repeat.ts';
 
@@ -39,14 +40,14 @@ const NONE = /^(?:none|null)$/i;
 function details(args: Record<string, unknown>): Partial<Draft> {
   const set: Partial<Draft> = {};
   const [title, date, time, repeat, notes] = [str(args.title), str(args.date), str(args.time), str(args.repeat), str(args.notes)];
-  if (title) set.title = (title.charAt(0).toUpperCase() + title.slice(1)).slice(0, 200);
+  if (title) set.title = (title.charAt(0).toUpperCase() + title.slice(1)).slice(0, LIMITS.title);
   if (NONE.test(date)) set.dueDate = null;
   else if (isValidDate(date)) set.dueDate = date;
   if (NONE.test(time)) set.dueTime = null;
   else if (isValidTime(time.padStart(5, '0'))) set.dueTime = time.padStart(5, '0');
   if (NONE.test(repeat)) set.repeat = null;
   else if (cleanRule(repeat)) set.repeat = cleanRule(repeat);
-  if (notes) set.notes = notes.slice(0, 2000);
+  if (notes) set.notes = notes.slice(0, LIMITS.notes);
   if (args.priority === 'low' || args.priority === 'normal' || args.priority === 'high') set.priority = args.priority;
   return set;
 }

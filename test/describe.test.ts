@@ -28,6 +28,7 @@ test('repeat rules in words', () => {
   assert.deepEqual(both('FREQ=WEEKLY;BYDAY=TU,TH'), ['every Tuesday and Thursday', 'по вторникам и четвергам']);
   assert.deepEqual(both('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'), ['every weekday', 'по будням']);
   assert.deepEqual(both('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR'), ['every 2 weeks on Friday', 'раз в 2 недели по пятницам']);
+  assert.deepEqual(both('FREQ=WEEKLY;INTERVAL=2;BYDAY=SA,SU'), ['every 2 weeks on weekends', 'раз в 2 недели по выходным']);
   assert.deepEqual(both('FREQ=MONTHLY;INTERVAL=3'), ['every 3 months', 'раз в 3 месяца']);
   assert.deepEqual(both('nonsense'), ['', '']);
 });

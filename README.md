@@ -75,7 +75,7 @@ Everything meets in the middle. Whoever understood the phrase, the result is a l
 
 **Dates are what the clock on the wall says.** A task is due on `2026-09-17` at `17:00`, not at a point in universal time. The browser sends its date and time with every phrase, so the server's time zone and daylight saving never matter.
 
-**Voices take the shortest way.** Speech recognition is the browser's job. In a live conversation the browser talks to Google directly over WebRTC, with a token that works for that one conversation. The API key never leaves the server. Only browsers without speech recognition send a recording, which goes on to Gemini and is not kept.
+**Voices take the shortest way.** Speech recognition is the browser's job. In a live conversation the browser talks to Google directly over WebRTC, with a token that works for that one conversation. The API key never leaves the server. A recording is sent only where the browser cannot do the job by itself; it goes on to Gemini and is not kept.
 
 **The screen shows only what is needed right now.** There is one button to talk, one field to type and one list. Fields that are rarely used wait under *More options*. Whether the model or the parser is at work is something [`/api/health`](app/api/health/route.ts) tells whoever runs the app, not something the person with the shopping list has to know.
 
@@ -98,10 +98,10 @@ These are the numbers of the built-in parser, the safety net. Its remaining miss
 | Command | What it checks |
 |---|---|
 | `npm test` | About 100 tests in three seconds: the parser, the planner, the sync queue, database upgrades, and the real route handlers against a stand-in for the Gemini API |
-| `npm run test:e2e` | About 70 Playwright tests against the production build: voice, a live conversation over real WebRTC, offline reloads, the keyboard, low windows, narrow phones, and [axe](https://github.com/dequelabs/axe-core) checks for WCAG A and AA in both themes |
+| `npm run test:e2e` | About 80 Playwright tests against the production build: voice, a live conversation over real WebRTC, offline reloads, the keyboard, low windows, narrow phones, and [axe](https://github.com/dequelabs/axe-core) checks for WCAG A and AA in both themes |
 | `npm run lint`, `npm run typecheck` | ESLint with type information, strict TypeScript |
 
-All of it runs [on every push](.github/workflows/ci.yml). Not covered there: the real Gemini API. `npm run check:ai` tries it with your key.
+All of it runs [on every push](.github/workflows/ci.yml), which also builds the Docker image and tries it out. Not covered there: the real Gemini API. `npm run check:ai` tries it with your key.
 
 ## Run it yourself
 
@@ -144,7 +144,7 @@ With Docker, `docker compose up --build` does the same; it reads settings from `
 2. **Vercel.** Import the repository. No build settings are needed.
 3. **Variables.** Add `DATABASE_URL` and `DATABASE_AUTH_TOKEN` to the project, and `GEMINI_API_KEY` for the language model. Any random text as `CRON_SECRET` is optional and keeps strangers from calling the daily job. Redeploy.
 
-Tables are created and upgraded by the app itself on its first request. Turso archives free databases that nobody has used for ten days, so a [daily cron job](vercel.json) makes one tiny write to keep it awake.
+Tables are created and upgraded by the app itself on its first request. Turso archives free databases that nobody has used for ten days, so a [daily cron job](vercel.json) makes one tiny write to keep it awake. `/api/health` tells when it last ran.
 
 ## Where things are
 
@@ -167,11 +167,11 @@ Next.js 16, React 19, TypeScript, Drizzle with libSQL, Zod, Zustand and Motion. 
 ## Limits
 
 - **No accounts.** A random id in a cookie gives every browser its own private list, and that list does not follow you to another device.
-- **No reminders.** Pushing them would take a server that wakes up every minute, and scheduled jobs on Vercel's free plan run once a day.
-- **Speech recognition is up to the browser.** Chrome, Edge and Safari have it. Firefox does not, and Brave has switched it off. There the phrase is recorded and Gemini listens, if there is a key.
+- **No reminders.** Pushing them would take a server that wakes up every minute. On Vercel's free plan, jobs run every 15 minutes at best.
+- **Speech recognition is up to the browser.** Chrome, Edge and Safari have it. Brave has switched it off, and Firefox has to download a model of 140 MB or more first. So there the phrase is recorded and Gemini listens, as long as there is a key.
 - **Live conversations are few on a free key.** Google allows its live model 20 requests a day, and all visitors share them. After that the conversation goes on with the browser's own voice.
 - **Rate limits are counted per server instance**, which is good enough for a demo and not for a product.
 
 ## Privacy
 
-Tasks and the text of each phrase are stored under a random id, and the settings menu can export or erase all of it. Audio is never stored. Chrome and Safari may send it to Google or Apple to recognise it, and conversations and recordings go to Google. On Gemini's free plan Google may use what it receives to improve its products, so a public demo is not the place for secrets.
+Tasks and the text of each phrase are stored under a random id, and the settings menu can export or erase all of it. Audio is never stored. Chrome, Edge and Safari may send it to Google, Microsoft or Apple to recognise it, and conversations and recordings go to Google. On Gemini's free plan Google may use what it receives to improve its products, so a public demo is not the place for secrets.

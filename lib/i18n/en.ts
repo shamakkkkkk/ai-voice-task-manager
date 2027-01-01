@@ -7,10 +7,9 @@ const tasks = (n: number): string => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 
 function repeats({ freq, interval, days }: Rule): string {
   if (freq === 'WEEKLY' && days.length) {
-    const workdays = days.join() === '1,2,3,4,5';
-    const weekend = days.join() === '6,0';
-    const which = workdays ? 'weekday' : weekend ? 'weekend' : list(days.map((d) => DAYS[d]!));
-    return interval > 1 ? `every ${interval} weeks on ${which}` : `every ${which}`;
+    const crowd = { '1,2,3,4,5': 'weekday', '6,0': 'weekend' }[days.join()];
+    const which = crowd ?? list(days.map((d) => DAYS[d]!));
+    return interval > 1 ? `every ${interval} weeks on ${crowd ? `${crowd}s` : which}` : `every ${which}`;
   }
   const unit = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }[freq];
   return interval > 1 ? `every ${interval} ${unit}s` : `every ${unit}`;

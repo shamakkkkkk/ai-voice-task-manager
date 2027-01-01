@@ -3,6 +3,8 @@
   "version": "2.0.0",
   "private": true,
   "description": "Say it once and it becomes tasks: a bilingual, offline-capable voice task manager.",
+  "homepage": "https://ai-voice-task-manager-eta.vercel.app",
+  "repository": "github:shamakkkkkk/ai-voice-task-manager",
   "type": "module",
   "engines": {
     "node": ">=22.18"
