@@ -52,7 +52,7 @@ export default function Board({ clock, onEdit, onLocale }: Props) {
   const { tasks, ready, online, waiting, server } = useApp();
   const [day, setDay] = useState<string | null>(null);
   const [query, setQuery] = useState<string | null>(null); // null: the search field is closed
-  const [showDone, setShowDone] = useState(false);
+  const [showDone, setShowDone] = useState<boolean | null>(null); // null: nobody has decided yet
   const search = useDeferredValue(query?.trim() ?? '');
   const field = useRef<HTMLInputElement>(null);
 
@@ -78,6 +78,7 @@ export default function Board({ clock, onEdit, onLocale }: Props) {
   const done = doneTasks(shown).filter((t) => !day || t.dueDate === day);
   const groups = clock ? (day ? [{ group: 'day' as const, tasks: openTasks(shown).filter((t) => t.dueDate === day) }].filter((g) => g.tasks.length) : groupOpen(shown, clock)) : [];
   const filtered = Boolean(day ?? search);
+  const doneOpen = showDone ?? (Boolean(search) && !groups.length); // a search that finds nothing else shows what it did find
   const heading = (group: Group | 'day') => (group === 'day' ? capital(dayText(day!, clock!.today, s, 'long')) : s.groups[group]);
 
   return (
@@ -140,16 +141,17 @@ export default function Board({ clock, onEdit, onLocale }: Props) {
             ))}
           </AnimatePresence>
           {!groups.length &&
-            (filtered ? <p className="nothing">{day && <b>{heading('day')}</b>}{day && !search ? s.emptyDay : s.noMatches}{day && <button type="button" className="quiet" onClick={() => setDay(null)}>{s.showAll}</button>}</p>
+            (day ? <p className="nothing"><b>{heading('day')}</b>{search && !done.length ? s.noMatches : s.emptyDay}<button type="button" className="quiet" onClick={() => setDay(null)}>{s.showAll}</button></p>
+            : search ? !done.length && <p className="nothing">{s.noMatches}</p>
             : done.length > 0 ? <p className="nothing all-done"><CheckIcon />{s.allDone}</p>
             : <Empty clock={clock} />)}
           {done.length > 0 && (
             <section className="group" data-group="done">
               <header>
-                <h3><button type="button" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{s.doneTitle}<span>{done.length}</span><ChevronIcon /></button></h3>
-                {showDone && !filtered && <button type="button" className="quiet" onClick={() => act([{ type: 'delete', ids: done.map((t) => t.id), query: '' }], s.say.deleted(done.length, done[0]!.title))}>{s.clearDone}</button>}
+                <h3><button type="button" aria-expanded={doneOpen} onClick={() => setShowDone(!doneOpen)}>{s.doneTitle}<span>{done.length}</span><ChevronIcon /></button></h3>
+                {doneOpen && !filtered && <button type="button" className="quiet" onClick={() => act([{ type: 'delete', ids: done.map((t) => t.id), query: '' }], s.say.deleted(done.length, done[0]!.title))}>{s.clearDone}</button>}
               </header>
-              {showDone && <Rows tasks={done} clock={clock} dated onEdit={onEdit} />}
+              {doneOpen && <Rows tasks={done} clock={clock} dated onEdit={onEdit} />}
             </section>
           )}
         </LayoutGroup>

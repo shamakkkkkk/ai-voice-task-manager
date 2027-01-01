@@ -51,6 +51,18 @@ test('the list can be narrowed down by day and by words', async ({ app, page }) 
   await expect(app.board.locator('.group').first()).toContainText('Overdue');
 });
 
+test('a search that fits only a finished task shows it', async ({ app, page }) => {
+  await app.open();
+  await app.fillWithExamples();
+  await expect(app.row('Book the train tickets')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.locator('#search').fill('tickets');
+  await expect(app.row('Book the train tickets')).toBeVisible();
+  await expect(app.board).not.toContainText('Nothing matches');
+  await page.locator('#search').fill('submarine');
+  await expect(app.board).toContainText('Nothing matches');
+});
+
 test('everything overdue moves to today at once', async ({ app }) => {
   await app.open();
   await app.fillWithExamples();
