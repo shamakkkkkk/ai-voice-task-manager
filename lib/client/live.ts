@@ -97,6 +97,15 @@ export function followEvents(on: Pick<TalkHandlers, 'onHeard' | 'onReply' | 'onA
   return { handle, phase };
 }
 
+/**
+ * Google leaves out the name that every address in its answer must have ("a=candidate: 1 udp ..."). Chrome does not mind,
+ * but Firefox ignores such addresses and is left with nowhere to connect to.
+ */
+export function nameCandidates(sdp: string): string {
+  let n = 0;
+  return sdp.replace(/^a=candidate:(?= )/gm, (start) => `${start}${++n}`);
+}
+
 /** Resolves once both sides are connected; throws when that does not work out. */
 export async function startLive(context: Context, on: TalkHandlers): Promise<Talk> {
   // The microphone first: when it is refused, no session is opened for nothing.
@@ -175,6 +184,7 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
     };
 
     // There are two channels called "events": the offer has to contain one, and Google opens another one and talks on that.
+    // Answers go to where the last message came from, because browsers do not agree on which of the two opens first.
     const channels: RTCDataChannel[] = [];
     const opened = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('timeout')), CONNECT_MS);
@@ -182,13 +192,14 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
         channels.push(dc);
         dc.binaryType = 'arraybuffer';
         const onOpen = () => {
-          channel = dc; // the one that opened last is the one to answer on
+          channel = dc;
           clearTimeout(timer);
           resolve();
         };
         if (dc.readyState === 'open') onOpen();
         else dc.addEventListener('open', onOpen);
         dc.addEventListener('message', ({ data }: MessageEvent<string | ArrayBuffer>) => {
+          channel = dc;
           const event = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)) as LiveEvent;
           if (over) {
             if (event.event_type === 'interaction.completed') pc.close();
@@ -215,7 +226,7 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
     const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ offer_sdp: pc.localDescription?.sdp }), signal: AbortSignal.timeout(CONNECT_MS) });
     if (!response.ok) throw new Error(`handshake failed with ${response.status}`);
     const { answer_sdp } = (await response.json()) as { answer_sdp: string };
-    await pc.setRemoteDescription({ type: 'answer', sdp: answer_sdp });
+    await pc.setRemoteDescription({ type: 'answer', sdp: nameCandidates(answer_sdp) });
     await opened;
 
     pc.addEventListener('connectionstatechange', () => pc.connectionState === 'failed' && onGone());

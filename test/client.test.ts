@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { joinResults } from '../lib/client/listen.ts';
-import { followEvents, type LiveEvent } from '../lib/client/live.ts';
+import { followEvents, nameCandidates, type LiveEvent } from '../lib/client/live.ts';
 import type { Action } from '../lib/types.ts';
 import { planActions } from '../lib/tasks/plan.ts';
 import { planContext, task } from './helpers.ts';
@@ -47,6 +47,13 @@ test('live function calls change the list and are answered', () => {
   assert.deepEqual(log.sent[0], { event_type: 'function_result', call_id: 'c1', name: 'complete_task', is_error: false, result: { completed: [{ title: 'Call mom' }] } });
   feed({ event_type: 'function_call', call_id: 'c2', name: 'launch_rocket', arguments: {} });
   assert.equal(log.sent[1]!.is_error, true);
+});
+
+test('addresses without a name get one, all others stay as they are', () => {
+  const sdp = ['a=ice-lite', 'a=candidate: 1 udp 2113932031 192.0.2.1 3478 typ host', 'a=candidate: 1 tcp 2113932030 192.0.2.1 19305 typ host tcptype passive', 'a=candidate:7 1 udp 1 192.0.2.2 9 typ host', 'a=mid:0'];
+  const named = nameCandidates(sdp.join('\r\n')).split('\r\n');
+  assert.deepEqual(named.map((line) => line.split(' ')[0]), ['a=ice-lite', 'a=candidate:1', 'a=candidate:2', 'a=candidate:7', 'a=mid:0']);
+  assert.equal(named[1]!.replace('a=candidate:1 ', 'a=candidate: '), sdp[1]);
 });
 
 test('live phases: listening while they talk, thinking only until the voice starts', () => {
