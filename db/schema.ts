@@ -34,7 +34,7 @@ export const commands = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     text: text('text').notNull(),
-    source: text('source').notNull(), // voice | text | live
+    source: text('source').notNull(), // voice | text
     engine: text('engine').notNull(), // gemini | local
     model: text('model'),
     ms: integer('ms'),

@@ -178,11 +178,14 @@ test('people can take their data with them and erase it', async () => {
 });
 
 test('health and the daily job', async (t) => {
-  assert.deepEqual(await (await api.health(new Request('https://app.test/'))).json(), {
-    ok: true, ai: { engine: 'gemini', model: 'gemini-3.5-flash-lite', trouble: null }, db: { ok: true, kind: 'file', persistent: true },
+  const health = async () => (await (await api.health(new Request('https://app.test/'))).json()) as { dailyJob: string | null };
+  assert.deepEqual(await health(), {
+    ok: true, ai: { engine: 'gemini', model: 'gemini-3.5-flash-lite', trouble: null }, db: { ok: true, kind: 'file', persistent: true }, dailyJob: null,
   });
   t.after(() => delete process.env.CRON_SECRET);
   process.env.CRON_SECRET = 's3cret';
   assert.equal((await api.cron(new Request('https://app.test/'))).status, 401);
+  assert.equal((await health()).dailyJob, null);
   assert.deepEqual(await (await api.cron(new Request('https://app.test/', { headers: { authorization: 'Bearer s3cret' } }))).json(), { ok: true });
+  assert.ok(Date.now() - Date.parse((await health()).dailyJob!) < 60_000);
 });

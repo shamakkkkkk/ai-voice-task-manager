@@ -7,7 +7,7 @@ import { commands, meta, tasks, users } from './schema.ts';
 
 export interface PhraseLog {
   text: string;
-  source: 'voice' | 'text' | 'live';
+  source: 'voice' | 'text';
   engine: string;
   model: string | null;
   ms: number;
@@ -84,6 +84,12 @@ export function createRepo(db: Db) {
       const beat = db.insert(meta).values({ key: 'heartbeat', value: String(now) }).onConflictDoUpdate({ target: meta.key, set: { value: String(now) } });
       if (keepPhrasesDays === null) await beat;
       else await db.batch([beat, db.delete(commands).where(lt(commands.createdAt, now - keepPhrasesDays * 86_400_000))]);
+    },
+
+    /** When the daily job ran last, or null when it never has. */
+    async lastHeartbeat(): Promise<number | null> {
+      const [row] = await db.select({ value: meta.value }).from(meta).where(eq(meta.key, 'heartbeat'));
+      return row ? Number(row.value) : null;
     },
   };
 }
