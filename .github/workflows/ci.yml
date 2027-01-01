@@ -48,3 +48,19 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait
+      - name: A phrase becomes a task, and the task survives a restart
+        run: |
+          app=http://localhost:3000/api
+          curl -sS --fail-with-body -c cookies -H 'content-type: application/json' $app/command \
+            -d '{"text":"buy milk tomorrow","locale":"en","today":"2026-09-16","now":"14:20","timezone":"UTC"}'
+          docker compose restart
+          curl -sS --fail-with-body -b cookies --retry 10 --retry-all-errors --retry-delay 1 $app/tasks | tee tasks.json
+          grep -q '"dueDate":"2026-09-17"' tasks.json
