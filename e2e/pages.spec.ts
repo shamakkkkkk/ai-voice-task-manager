@@ -25,6 +25,18 @@ test('each language has its own address, and wrong addresses are a 404', async (
   for (const path of ['/robots.txt', '/sitemap.xml', '/manifest.webmanifest', '/icon-192.png', '/sw.js']) expect((await request.get(path)).status(), path).toBe(200);
 });
 
+test('search engines find one address for each language', async ({ page, request }) => {
+  const pathOf = async (link: string) => new URL((await page.locator(link).getAttribute('href'))!).pathname;
+  for (const [address, canonical] of [['/', '/'], ['/en', '/'], ['/ru', '/ru']] as const) {
+    await page.goto(address);
+    expect(await pathOf('link[rel=canonical]'), address).toBe(canonical);
+    expect(await pathOf('link[hreflang=en]')).toBe('/');
+    expect(await pathOf('link[hreflang=ru]')).toBe('/ru');
+  }
+  const places = [...(await (await request.get('/sitemap.xml')).text()).matchAll(/<loc>(.*?)<\/loc>/g)];
+  expect(places.map(([, url]) => new URL(url!).pathname)).toEqual(['/', '/ru']);
+});
+
 test('the chosen theme is there before the first paint', async ({ app, page }) => {
   await app.open();
   await page.getByRole('button', { name: 'Settings' }).click();
