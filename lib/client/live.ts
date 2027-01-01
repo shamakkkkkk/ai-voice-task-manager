@@ -6,11 +6,13 @@ import type { Summary } from '../tasks/plan.ts';
 import type { Action } from '../types.ts';
 import { api, type Context } from './api.ts';
 import { openMeter, type Meter } from './audio.ts';
+import { isGoodbye } from './goodbye.ts';
 import { closeStream, openMicrophone } from './listen.ts';
 
 const HOST = 'https://generativelanguage.googleapis.com';
 const CONNECT_MS = 15_000;
 const GOODBYE_MS = 1000;
+const LAST_WORD_MS = 600; // after a goodbye has been answered: the last syllable, or a change of mind
 const QUIET_MS = 120_000; // hang up when nobody has said anything for two minutes: the free quota is shared
 const AUDIBLE = 0.03;
 
@@ -22,7 +24,7 @@ export interface TalkHandlers {
   onReply: (text: string) => void;
   onActions: (actions: Action[]) => Summary;
   /** `failed`: Google gave up, for example because the free conversations of the day are used up. */
-  onEnd: (reason: 'lost' | 'quiet' | 'failed') => void;
+  onEnd: (reason: 'bye' | 'quiet' | 'lost' | 'failed') => void;
 }
 
 export interface Talk {
@@ -50,13 +52,20 @@ export interface LiveEvent {
  */
 export function followEvents(on: Pick<TalkHandlers, 'onHeard' | 'onReply' | 'onActions'>, send: (event: object) => void) {
   const transcripts = new Map<string, { mine: boolean; text: string }>();
+  const done = new Map<string, object>(); // since they spoke last: the model sometimes makes the same call twice
   let working = false;
   let speaking = false;
+  let leaving = false;
+  let told = '';
 
   const handle = (e: LiveEvent): void => {
     const id = e.transcript_id ?? '';
     switch (e.event_type) {
       case 'output.transcript.start':
+        if (e.source === 'user') {
+          done.clear();
+          leaving = false;
+        }
         transcripts.set(id, { mine: e.source === 'user', text: '' });
         break;
       case 'output.transcript.delta': {
@@ -67,9 +76,13 @@ export function followEvents(on: Pick<TalkHandlers, 'onHeard' | 'onReply' | 'onA
         (transcript.mine ? on.onHeard : on.onReply)(text.trim());
         break;
       }
-      case 'output.transcript.stop':
+      case 'output.transcript.stop': {
+        const transcript = transcripts.get(id);
+        if (transcript?.mine) leaving = isGoodbye(transcript.text, told);
+        else if (transcript) told = transcript.text;
         transcripts.delete(id);
         break;
+      }
       case 'output.audio.start':
         speaking = true;
         break;
@@ -79,7 +92,9 @@ export function followEvents(on: Pick<TalkHandlers, 'onHeard' | 'onReply' | 'onA
         break;
       case 'function_call': {
         const actions = toolActions(e.name ?? '', e.arguments ?? {});
-        const result = actions ? toolResult(on.onActions(actions)) : { error: 'invalid arguments' };
+        const call = JSON.stringify(actions);
+        const result = done.get(call) ?? (actions ? toolResult(on.onActions(actions)) : { error: 'invalid arguments' });
+        if (e.name !== 'list_tasks') done.set(call, result);
         send({ event_type: 'function_result', call_id: e.call_id, name: e.name, is_error: !actions, result });
         break;
       }
@@ -94,7 +109,9 @@ export function followEvents(on: Pick<TalkHandlers, 'onHeard' | 'onReply' | 'onA
     const talking = [...transcripts.values()].some((t) => t.mine);
     return working && !talking ? 'thinking' : 'listening';
   };
-  return { handle, phase };
+  /** They have said goodbye, and that has been answered. */
+  const finished = (): boolean => leaving && !working && !speaking;
+  return { handle, phase, finished };
 }
 
 /**
@@ -127,6 +144,7 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
   let over = false;
   let moving = false; // the server asked to reconnect
   let lastSound = performance.now();
+  let lastBusy = lastSound;
   let lastPhase: TalkPhase | null = null;
 
   const events = followEvents(on, (event) => channel?.readyState === 'open' && channel.send(JSON.stringify(event)));
@@ -146,7 +164,7 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
     theirs?.close();
     audio.srcObject = null;
   };
-  const end = (reason: 'lost' | 'quiet' | 'failed') => {
+  const end = (reason: 'bye' | 'quiet' | 'lost' | 'failed') => {
     if (over) return;
     stop();
     on.onEnd(reason);
@@ -158,6 +176,8 @@ export async function startLive(context: Context, on: TalkHandlers): Promise<Tal
     const phase = events.phase();
     if (phase !== lastPhase && channel?.readyState === 'open') on.onPhase((lastPhase = phase));
     if (now - lastSound > QUIET_MS) end('quiet');
+    if (!events.finished()) lastBusy = now;
+    else if (now - lastBusy > LAST_WORD_MS) end('bye');
   }, 150);
 
   async function connect(): Promise<void> {

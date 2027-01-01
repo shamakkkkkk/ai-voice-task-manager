@@ -4,6 +4,7 @@ import { spoken } from '../describe.ts';
 import { localClock } from '../dates.ts';
 import { ApiError } from './api.ts';
 import { chime, hush, speak } from './audio.ts';
+import { isGoodbye } from './goodbye.ts';
 import { startLive, type Talk } from './live.ts';
 import { giveUpOnRecognition, hearing, listen, micProblem, type Ear, type Heard, type MicProblem } from './listen.ts';
 import { usePrefs, setPrefs, type Mode } from './prefs.ts';
@@ -161,8 +162,6 @@ export async function perform(text: string): Promise<void> {
 
 // ── conversation ─────────────────────────────────────────────────────────────
 
-const GOODBYE = /^\s*(?:(?:нет|всё|все|спасибо|это всё|хватит|стоп|пока|достаточно|ничего|больше ничего|no|nope|stop|thanks|thank you|that's (?:all|it)|bye|goodbye|nothing(?: else)?)[\s,.!]*)+$/i;
-
 /** Without the live model: listen, do, answer, listen again. */
 async function takeTurns(mine: number): Promise<void> {
   const { talk: words, speech } = strings();
@@ -184,9 +183,9 @@ async function takeTurns(mine: number): Promise<void> {
     }
     silent = 0;
     try {
-      const outcome = 'text' in heard && GOODBYE.test(heard.text) ? null : await understand(heard, 'voice');
+      const outcome = 'text' in heard && isGoodbye(heard.text, words.again) ? null : await understand(heard, 'voice');
       if (turn !== mine) return;
-      if (outcome && !GOODBYE.test(outcome.text)) {
+      if (outcome && !isGoodbye(outcome.text, words.again)) {
         await tell(`${replyTo(outcome)} ${words.again}`);
         continue;
       }

@@ -104,6 +104,15 @@ for (const theirsFirst of [false, true]) {
   });
 }
 
+test('a goodbye ends a live conversation, once it has been answered', async ({ app, page }) => {
+  const say = await call(app);
+  await say(status('in_progress'), ...transcript('a', 'user', "Thanks, that's all."), { event_type: 'output.audio.start' }, ...transcript('b', 'model', 'Goodbye!'));
+  await expect(app.device).toHaveAttribute('data-phase', 'speaking');
+  await say({ event_type: 'output.audio.stop' }, status('idle'));
+  await expect.poll(() => page.evaluate(() => window.google.received.at(-1))).toEqual({ event_type: 'interaction.complete' });
+  await expect(app.device).toHaveAttribute('data-phase', 'idle');
+});
+
 test('when Google gives up, the conversation goes on without the live voice', async ({ app }) => {
   const say = await call(app, { phrase: 'Book a table for four' });
   await say({ event_type: 'error', error: { message: 'Quota exceeded' } });

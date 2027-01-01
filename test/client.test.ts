@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isGoodbye } from '../lib/client/goodbye.ts';
 import { joinResults } from '../lib/client/listen.ts';
 import { followEvents, nameCandidates, type LiveEvent } from '../lib/client/live.ts';
 import type { Action } from '../lib/types.ts';
@@ -47,6 +48,37 @@ test('live function calls change the list and are answered', () => {
   assert.deepEqual(log.sent[0], { event_type: 'function_result', call_id: 'c1', name: 'complete_task', is_error: false, result: { completed: [{ title: 'Call mom' }] } });
   feed({ event_type: 'function_call', call_id: 'c2', name: 'launch_rocket', arguments: {} });
   assert.equal(log.sent[1]!.is_error, true);
+});
+
+test('a live call that comes twice for one phrase is carried out once', () => {
+  const { log, feed } = conversation();
+  const speaks = (transcript_id: string): LiveEvent => ({ event_type: 'output.transcript.start', transcript_id, source: 'user' });
+  const call = (call_id: string, name: string, args = {}): LiveEvent => ({ event_type: 'function_call', call_id, name, arguments: args });
+  feed(speaks('a'), call('1', 'complete_task', { tasks: ['Call mom'] }), call('2', 'complete_task', { tasks: ['Call mom'] }));
+  assert.equal(log.actions.length, 1);
+  assert.deepEqual(log.sent[1], { ...log.sent[0], call_id: '2' });
+  feed(call('3', 'list_tasks', { scope: 'today' }), call('4', 'list_tasks', { scope: 'today' }));
+  assert.equal(log.actions.length, 3, 'reading is always allowed: the list may have changed in between');
+  feed(speaks('b'), call('5', 'complete_task', { tasks: ['Call mom'] }));
+  assert.equal(log.actions.length, 4);
+});
+
+test('a goodbye is a phrase with nothing else in it, and a plain "no" only one after "anything else?"', () => {
+  for (const said of ["Thanks, that's all.", 'Спасибо, всё!', 'Bye', 'No, thank you.', 'Стоп']) assert.ok(isGoodbye(said, 'Done.'), said);
+  for (const said of ['Thanks, and buy milk', 'Всё на завтра', 'No.', 'Нет']) assert.ok(!isGoodbye(said, 'Delete all five tasks?'), said);
+  assert.ok(isGoodbye('No.', 'Done. Anything else?') && isGoodbye('Нет', 'Записала. Что-нибудь ещё?'));
+});
+
+test('a live conversation is finished when a goodbye has been answered', () => {
+  const { events, feed } = conversation();
+  const says = (transcript_id: string, source: string, text: string): LiveEvent[] => [
+    { event_type: 'output.transcript.start', transcript_id, source }, { event_type: 'output.transcript.delta', transcript_id, text }, { event_type: 'output.transcript.stop', transcript_id },
+  ];
+  const finished = (...list: LiveEvent[]) => (feed(...list), events.finished());
+  assert.equal(finished({ event_type: 'interaction.status_update', status: 'in_progress' }, ...says('a', 'user', "Thanks, that's all.")), false);
+  assert.equal(finished({ event_type: 'output.audio.start' }, ...says('b', 'model', 'Goodbye!')), false);
+  assert.equal(finished({ event_type: 'output.audio.stop' }, { event_type: 'interaction.status_update', status: 'idle' }), true);
+  assert.equal(finished({ event_type: 'output.transcript.start', transcript_id: 'c', source: 'user' }), false, 'they have thought of something');
 });
 
 test('addresses without a name get one, all others stay as they are', () => {

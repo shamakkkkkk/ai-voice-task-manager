@@ -31,7 +31,7 @@ export const TOOLS = [
     date: text('YYYY-MM-DD, only for the scope "date"'),
     priority: { type: 'string', enum: ['low', 'high'], description: 'Only tasks of this priority' },
   }, ['scope']),
-  tool('undo', 'Take back the last change to the list, when they say "undo that" or "отмени последнее".', {}, []),
+  tool('undo', 'Take back the last change to the list. Call it every time they take something back: "no, undo that", "отмени последнее", "верни как было".', {}, []),
 ];
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
