@@ -2,15 +2,21 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 /** Speech recognition that "hears" `phrase`, word by word, and speech synthesis that only writes down what it would say. */
-function installVoice({ phrase, problem, recognition }: Voice): void {
+function installVoice({ phrase, problem, recognition, asks, downloads, refuses }: Voice): void {
   class FakeRecognition extends EventTarget {
+    static available = downloads ? () => Promise.resolve('unavailable') : undefined;
     timer: ReturnType<typeof setInterval> | undefined;
     start() {
-      if (problem) {
-        this.dispatchEvent(Object.assign(new Event('error'), { error: problem }));
+      if (refuses) throw new DOMException('Switched off in the settings', 'NotAllowedError');
+      const error = problem ?? (navigator.onLine ? '' : 'network');
+      if (error) {
+        this.dispatchEvent(Object.assign(new Event('error'), { error }));
         this.stop();
-        return;
-      }
+      } else if (asks) window.allowMicrophone = () => this.hear();
+      else setTimeout(() => this.hear(), 30);
+    }
+    hear() {
+      this.dispatchEvent(new Event('start'));
       const words = phrase.split(' ');
       let n = 0;
       this.timer = setInterval(() => {
@@ -24,7 +30,8 @@ function installVoice({ phrase, problem, recognition }: Voice): void {
       setTimeout(() => this.dispatchEvent(new Event('end')), 20);
     }
     abort() {
-      this.stop();
+      clearInterval(this.timer);
+      setTimeout(() => this.dispatchEvent(new Event('end')), 300); // takes a moment in real browsers too
     }
   }
   Object.assign(window, { SpeechRecognition: recognition ? FakeRecognition : undefined, webkitSpeechRecognition: undefined });
@@ -38,6 +45,7 @@ function installVoice({ phrase, problem, recognition }: Voice): void {
 declare global {
   interface Window {
     spoken: string[];
+    allowMicrophone: () => void;
   }
 }
 
@@ -45,6 +53,12 @@ interface Voice {
   phrase: string;
   problem?: string;
   recognition: boolean;
+  /** The browser asks for the microphone first, and waits for `allowMicrophone()`. */
+  asks?: boolean;
+  /** Recognition is a model that has to be downloaded, as in Firefox... */
+  downloads?: boolean;
+  /** ...and that somebody has switched off. */
+  refuses?: boolean;
 }
 
 export class App {

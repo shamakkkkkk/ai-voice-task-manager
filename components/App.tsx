@@ -3,6 +3,7 @@ import { LazyMotion, MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale, Task } from '../lib/types.ts';
 import { watchKeys } from '../lib/client/keyboard.ts';
+import { checkRecognition } from '../lib/client/listen.ts';
 import { refreshOfflinePage, workOffline } from '../lib/client/offline.ts';
 import { usePrefs } from '../lib/client/prefs.ts';
 import { boot, useApp } from '../lib/client/store.ts';
@@ -29,7 +30,10 @@ export default function App({ locale: first }: { locale: Locale }) {
   const [form, setForm] = useState<{ task: Task | 'new'; day: string | null; turn: number } | null>(null);
   const clock = useClock();
 
-  useEffect(() => useApp.setState({ locale }), [locale]);
+  useEffect(() => {
+    useApp.setState({ locale });
+    void checkRecognition(STRINGS[locale].speech);
+  }, [locale]);
   useEffect(() => {
     void usePrefs.persist.rehydrate();
     paintBars();

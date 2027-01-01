@@ -39,17 +39,19 @@ export function loudness(): number {
 const fail = (problem: string): void => set({ phase: 'idle', problem });
 const micText = (problem: MicProblem): string => (problem === 'silent' ? strings().nothingHeard : strings().mic[problem]);
 
-const serverHears = (): boolean => useApp.getState().server?.ai ?? false;
+const serverHears = (): boolean => navigator.onLine && (useApp.getState().server?.ai ?? false);
 /** Why nobody can listen here, neither the browser nor the server. */
-const deaf = (): MicProblem | null => (hearing(serverHears()) ? null : window.isSecureContext ? 'unsupported' : 'insecure');
+const deaf = (): MicProblem | null =>
+  hearing(serverHears()) ? null : !window.isSecureContext ? 'insecure' : navigator.onLine ? 'unsupported' : 'network';
 /** Recognition that will not work the next time either. */
-const BROKEN: readonly MicProblem[] = ['network', 'service', 'unsupported'];
+const BROKEN: readonly MicProblem[] = ['service', 'unsupported'];
 
 const errorText = (err: unknown): string => {
   const { net } = strings();
   if (!(err instanceof ApiError)) return net.failed;
   if (err.code === 'too_many_tasks') return net.full;
   if (err.code === 'nothing_heard') return strings().nothingHeard;
+  if (err.code === 'voice_unavailable') return net.noVoice;
   return err.status === 429 ? net.slow : err.status === 0 ? strings().mic.network : net.failed;
 };
 
@@ -61,18 +63,27 @@ const replyTo = ({ summary }: Outcome): string => spoken(summary, localClock().t
 async function hear(mine: number): Promise<Heard> {
   const way = hearing(serverHears());
   if (!way) return { problem: deaf() ?? 'unsupported' };
+  // Between two turns of a conversation this takes a moment, which is not worth a message.
+  const slow = setTimeout(() => turn === mine && set({ phase: 'connecting' }), 400);
+  const ready = (state: Partial<RecorderState> = {}) => {
+    clearTimeout(slow);
+    if (turn === mine) set({ phase: 'listening', ...state });
+  };
+  let opened: Ear;
   try {
-    ear = await listen(way, { lang: strings().speech, held: () => keyHeld, onText: (heard) => turn === mine && set({ heard, reply: '' }) });
+    opened = await listen(way, { lang: strings().speech, held: () => keyHeld, onReady: ready, onText: (heard) => ready({ heard, reply: '' }) });
   } catch (err) {
+    clearTimeout(slow);
     return { problem: window.isSecureContext ? micProblem(err) : 'insecure' };
   }
   if (turn !== mine) {
-    ear.cancel();
+    opened.cancel();
     return { problem: 'silent' };
   }
-  set({ phase: 'listening' });
-  const heard = await ear.heard;
-  ear = null;
+  ear = opened;
+  const heard = await opened.heard;
+  clearTimeout(slow);
+  if (ear === opened) ear = null; // a cancelled one reports back when the next may be listening already
   if ('problem' in heard && BROKEN.includes(heard.problem) && way === 'recognition' && serverHears()) {
     giveUpOnRecognition();
     if (turn === mine && hearing(true)) return hear(mine);
@@ -91,7 +102,7 @@ async function onePhrase(): Promise<void> {
   const mine = ++turn;
   hush();
   clearOutcome();
-  set({ heard: '', reply: '', problem: null });
+  set({ phase: 'connecting', heard: '', reply: '', problem: null });
   const why = deaf();
   if (why) return fail(micText(why));
   const { speak: aloud } = usePrefs.getState();
@@ -172,15 +183,19 @@ async function takeTurns(mine: number): Promise<void> {
       continue;
     }
     silent = 0;
-    if ('text' in heard && GOODBYE.test(heard.text)) {
+    try {
+      const outcome = 'text' in heard && GOODBYE.test(heard.text) ? null : await understand(heard, 'voice');
+      if (turn !== mine) return;
+      if (outcome && !GOODBYE.test(outcome.text)) {
+        await tell(`${replyTo(outcome)} ${words.again}`);
+        continue;
+      }
+      if (outcome) clearOutcome(); // a recording becomes words on the server, where a goodbye is a phrase without a task
       await tell(words.bye);
       break;
-    }
-    try {
-      const outcome = await understand(heard, 'voice');
-      if (turn === mine) await tell(`${replyTo(outcome)} ${words.again}`);
     } catch (err) {
-      if (turn === mine) return fail(errorText(err));
+      if (turn === mine) fail(errorText(err));
+      return;
     }
   }
   if (turn === mine) set({ phase: 'idle' });
@@ -261,7 +276,8 @@ export function keyDown(): void {
 export function keyUp(): void {
   if (!keyHeld) return;
   keyHeld = false;
-  if (performance.now() - pressedAt > 500 && usePrefs.getState().mode === 'phrase') ear?.finish();
+  // Whoever lets go before anybody is listening, to allow the microphone for example, has not said anything yet.
+  if (performance.now() - pressedAt > 500 && usePrefs.getState().mode === 'phrase' && get().phase === 'listening') ear?.finish();
 }
 
 export function setMode(mode: Mode): void {

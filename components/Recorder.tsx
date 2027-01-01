@@ -78,7 +78,7 @@ export default function Recorder({ clock }: { clock: Clock | null }) {
     setOpen(true);
     press();
   };
-  const hint = phase === 'idle' ? s.holdSpace : talking ? s.hangUp : phase === 'listening' ? s.finish : '';
+  const hint = phase === 'idle' ? (talking ? s.pressSpace : s.holdSpace) : talking ? s.hangUp : phase === 'listening' ? s.finish : '';
   // Words stay for as long as they have something to do with what is going on; then the examples come back.
   const current = active || Boolean(outcome ?? problem);
   const said = (current && heard) || (phase === 'listening' && !reply ? s.goAhead : '');
@@ -91,7 +91,7 @@ export default function Recorder({ clock }: { clock: Clock | null }) {
       </header>
 
       <div className="stage">
-        <MicButton phase={phase} talking={talking} label={active ? (talking ? s.hangUp : s.finish) : statusText(phase, talking, s)} onPress={onMic} />
+        <MicButton phase={phase} talking={talking} label={!active ? statusText(phase, talking, s) : talking ? s.hangUp : phase === 'listening' ? s.finish : s.stop} onPress={onMic} />
       </div>
 
       <div className="display">
